@@ -1,0 +1,37 @@
+# Copy to config.yaml and fill in your endpoint and model details.
+models:
+  default:
+    base_url: https://api.example.com/v1
+    api_key: replace-me
+    model_id: replace-me
+    context_window: 128000
+    max_output_tokens: 8192
+    parameters: {}
+agents:
+  orchestrator: default
+  worker: default
+  max_workers: 4
+  max_turns: 100
+context:
+  model: default
+  trigger: 0.8
+  summary_tokens: 4096
+  keep_turns: 4
+tools:
+  shell_timeout: 2m
+  output_bytes: 65536
+storage:
+  path: .argus/state.db
+mcp: {}
+# mcp:
+#   local:
+#     transport: stdio
+#     command: /absolute/path/to/mcp-server
+#     args: []
+#     env: {}
+#     timeout: 30s
+#   remote:
+#     transport: http
+#     url: https://example.com/mcp
+#     headers: {Authorization: "Bearer replace-me"}
+#     timeout: 30s
