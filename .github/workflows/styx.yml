@@ -1,0 +1,107 @@
+name: Styx Code Review
+
+# NEVER hard-code secrets in this workflow or styx.yaml, including future edits.
+# Store endpoint/key in GitHub Actions secrets; never echo their resolved values.
+on:
+  push:
+    branches-ignore:
+      - 'styx/**'
+  workflow_dispatch:
+
+concurrency:
+  group: styx-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: >-
+      github.ref_type == 'branch' &&
+      !startsWith(github.ref_name, 'styx/') &&
+      !contains(github.event.head_commit.message, 'Styx:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BASE_BRANCH: ${{ github.ref_name }}
+      BASE_SHA: ${{ github.sha }}
+      REVIEW_BRANCH: styx/fixes-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Configure review branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$REVIEW_BRANCH" "$BASE_SHA"
+
+      - name: Download Styx
+        run: |
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
+            --output "$RUNNER_TEMP/styx" https://styx-44p.pages.dev/styx-linux-amd64
+          chmod +x "$RUNNER_TEMP/styx"
+
+      - name: Run Styx
+        timeout-minutes: 65
+        env:
+          STYX_API_ENDPOINT: ${{ secrets.STYX_API_ENDPOINT }}
+          STYX_API_KEY: ${{ secrets.STYX_API_KEY }}
+        run: |
+          if [[ -z "$STYX_API_ENDPOINT" || -z "$STYX_API_KEY" ]]; then
+            echo "::error::Configure STYX_API_ENDPOINT and STYX_API_KEY repository secrets."
+            exit 1
+          fi
+          "$RUNNER_TEMP/styx" --run styx.yaml
+
+      - name: Validate fixes
+        id: fixes
+        run: |
+          test "$(git branch --show-current)" = "$REVIEW_BRANCH"
+          test -z "$(git status --porcelain)"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          if git diff --quiet "$BASE_SHA" HEAD; then
+            echo "No fixes to publish."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --exit-code "$BASE_SHA" HEAD -- .github/workflows styx.yaml
+          git diff --check "$BASE_SHA" HEAD
+          go build ./...
+          go vet ./...
+          go test -timeout 120s ./...
+          go test -race -timeout 180s ./...
+          test -z "$(git status --porcelain)"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push and open PR
+        if: steps.fixes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git push --set-upstream origin "HEAD:refs/heads/$REVIEW_BRANCH"
+          existing=$(gh pr list --head "$REVIEW_BRANCH" --base "$BASE_BRANCH" \
+            --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            echo "PR #$existing already exists."
+            exit 0
+          fi
+          printf 'Automated Argus code review fixes for commit `%s`.\n\nValidation: `go build ./...`, `go vet ./...`, full tests, and race tests.\n' \
+            "$BASE_SHA" > "$RUNNER_TEMP/styx-pr.md"
+          gh pr create --base "$BASE_BRANCH" --head "$REVIEW_BRANCH" \
+            --title "Styx: verified fixes from review $GITHUB_RUN_ID" \
+            --body-file "$RUNNER_TEMP/styx-pr.md"

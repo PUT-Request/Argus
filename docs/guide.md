@@ -1,5 +1,22 @@
 # Argus
 
+## Automated code review
+
+`.github/workflows/styx.yml` runs Styx on branch pushes (excluding `styx/**`
+and commits containing `Styx:`), or by manual dispatch. `styx.yaml` defines
+the Argus-specific audit scope. The workflow creates a unique review branch,
+validates committed fixes with build, vet, tests, and race tests, then pushes
+and opens a PR against the triggering branch. No-change reviews open no PR.
+
+Set repository Actions secrets `STYX_API_ENDPOINT` and `STYX_API_KEY` with
+`gh secret set`; never put their values in source or workflow files. The
+workflow uses the automatically supplied `GITHUB_TOKEN` for publication.
+The organization/repository must allow GitHub Actions to create pull requests
+(Actions settings → General → Workflow permissions). If organization policy
+disables this, an organization administrator must enable it; a repository
+override cannot bypass the policy. A failed PR step leaves the fixes branch
+available for manually opening a PR.
+
 A local software-development harness written in Go. An orchestrator delegates bounded tasks to dynamic workers in a shared checkout. Bubble Tea provides the terminal interface; SQLite stores sessions, original messages, reasoning, tools, task state, and generated summaries.
 
 ## Run
