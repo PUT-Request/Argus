@@ -27,3 +27,7 @@ cp config.example.yaml config.yaml
 Configuration and session data stay local and are ignored by Git. Shell and MCP tools run with your user permissions; directory restrictions are not an OS sandbox.
 
 See the [guide](docs/guide.md) and [example configuration](config.example.yaml) for details.
+
+## License
+
+New license grants for original, owner-controlled material are under **MITNC Strict (Zenith Source-Available No-Claude License, v1.0)**. See [LICENSE](LICENSE). This is source-available, not open source. Prior grants and third-party licenses remain unaffected.
